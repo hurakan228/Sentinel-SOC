@@ -1,4 +1,4 @@
-name: Sentinel security CI
+﻿name: Sentinel security CI
 on:
   pull_request:
     branches: [main]
@@ -10,22 +10,22 @@ jobs:
   secret-hygiene:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python scripts/check-secret-hygiene.py
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install -r backend/requirements.txt
       - run: python -m pytest -q -p no:cacheprovider
         working-directory: backend
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
           cache: npm
@@ -34,3 +34,4 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+
