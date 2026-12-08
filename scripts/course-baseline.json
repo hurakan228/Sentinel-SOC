@@ -1,0 +1,661 @@
+{
+  "assets": [
+    {
+      "name": "Development workstation",
+      "category": "Hardware",
+      "detail": "Windows development workstation running Docker Desktop and VS Code",
+      "owner": "@PLATFORM",
+      "criticality": "High",
+      "impact": "Loss of the workstation interrupts local development and recovery operations.",
+      "gap": "Independent recovery host is not verified.",
+      "review_date": "@REVIEW",
+      "zone": "external"
+    },
+    {
+      "name": "Docker Linux runtime",
+      "category": "Operating systems",
+      "detail": "Docker Desktop Linux environment on WSL2; FastAPI container",
+      "owner": "@PLATFORM",
+      "criticality": "High",
+      "impact": "Runtime failure interrupts the API and monitoring.",
+      "gap": "Runtime hardening review is pending.",
+      "review_date": "@REVIEW",
+      "zone": "internal"
+    },
+    {
+      "name": "Sentinel loopback API entry",
+      "category": "Network segments",
+      "detail": "127.0.0.1:8015 to container port 8000; logical edge boundary",
+      "owner": "@BACKEND",
+      "criticality": "High",
+      "impact": "API access failure prevents analysts from using the system.",
+      "gap": "TLS and independent DMZ are not deployed.",
+      "review_date": "@REVIEW",
+      "zone": "edge"
+    },
+    {
+      "name": "Sentinel Docker network",
+      "category": "Network segments",
+      "detail": "Compose private service network; PostgreSQL port 5432 not published",
+      "owner": "@PLATFORM",
+      "criticality": "High",
+      "impact": "Loss of network connectivity interrupts API database requests.",
+      "gap": "Separate application and database networks not verified.",
+      "review_date": "@REVIEW",
+      "zone": "internal"
+    },
+    {
+      "name": "Sentinel privileged accounts",
+      "category": "Data stores",
+      "detail": "PostgreSQL user, role, MFA and session records",
+      "owner": "@PLATFORM",
+      "criticality": "Critical",
+      "impact": "Unauthorized privileged access could expose or alter security records.",
+      "gap": "Periodic privileged access review and MFA recovery procedure not yet evidenced.",
+      "review_date": "@REVIEW",
+      "zone": "data"
+    },
+    {
+      "name": "Sentinel application source",
+      "category": "Data stores",
+      "detail": "Local Git repository, React and FastAPI source and configuration",
+      "owner": "@BACKEND",
+      "criticality": "High",
+      "impact": "Unreviewed changes could alter detection and access enforcement.",
+      "gap": "Remote repository and mandatory independent review not verified.",
+      "review_date": "@REVIEW",
+      "zone": "internal"
+    },
+    {
+      "name": "Application audit telemetry",
+      "category": "Data stores",
+      "detail": "soc_audit records consumed by local monitoring engine",
+      "owner": "@BACKEND",
+      "criticality": "Critical",
+      "impact": "Missing or altered security events may prevent detection and investigation.",
+      "gap": "Independent log storage and retention enforcement are not deployed.",
+      "review_date": "@REVIEW",
+      "zone": "data"
+    },
+    {
+      "name": "Dependency registries",
+      "category": "Third-party services",
+      "detail": "npm and Python package ecosystems; Docker image dependencies",
+      "owner": "@PLATFORM",
+      "criticality": "High",
+      "impact": "Compromised dependencies could change application behavior.",
+      "gap": "Comprehensive dependency scanning and provenance verification pending.",
+      "review_date": "@REVIEW",
+      "zone": "external"
+    },
+    {
+      "name": "MS Teams course workspace",
+      "category": "Collaboration tooling",
+      "detail": "Course submission and coordination workspace; confirm project use",
+      "owner": "@PRODUCT",
+      "criticality": "Medium",
+      "impact": "Loss of access may interrupt coursework and evidence sharing.",
+      "gap": "Project-specific permissions and review procedure not verified.",
+      "review_date": "@REVIEW",
+      "zone": "external"
+    }
+  ],
+  "threats": [
+    {
+      "key": "auth",
+      "asset": "Sentinel privileged accounts",
+      "name": "Privileged credential misuse",
+      "technique": "T1078",
+      "actor": "External attacker",
+      "weakness": "Compromised credentials could be used if privileged authentication controls fail or recovery is abused.",
+      "consequence": "Unauthorized access to restricted SOC records and administration.",
+      "mitigation": "Maintain mandatory admin MFA, revoke sessions and review privileged accounts.",
+      "owner": "@PLATFORM",
+      "cia": "Confidentiality",
+      "risk": {
+        "likelihood": 4,
+        "financial": 2,
+        "operational": 4,
+        "legal": 3,
+        "reputational": 4,
+        "safety": 1,
+        "rationale": "Draft: credential abuse is a recurring class of threat; privileged access could disrupt SOC operations. Scores require team review.",
+        "treatment": "Maintain mandatory admin MFA, revoke sessions and review privileged accounts.",
+        "owner": "@PLATFORM",
+        "review_date": "@REVIEW"
+      }
+    },
+    {
+      "key": "api",
+      "asset": "Sentinel loopback API entry",
+      "name": "Unauthorized API access",
+      "technique": "T1190",
+      "actor": "External or local attacker",
+      "weakness": "A missing authorization check or malformed request could reach a protected endpoint.",
+      "consequence": "Unauthorized changes to security records or service disruption.",
+      "mitigation": "Test endpoint authorization and request validation; add regression tests.",
+      "owner": "@BACKEND",
+      "cia": "Integrity",
+      "risk": {
+        "likelihood": 3,
+        "financial": 2,
+        "operational": 4,
+        "legal": 2,
+        "reputational": 3,
+        "safety": 1,
+        "rationale": "Draft: local exposure limits reachability; unauthorized record changes could impair investigations.",
+        "treatment": "Test endpoint authorization and request validation; add regression tests.",
+        "owner": "@BACKEND",
+        "review_date": "@REVIEW"
+      }
+    },
+    {
+      "key": "code",
+      "asset": "Sentinel application source",
+      "name": "Unreviewed source change",
+      "technique": "T1078",
+      "actor": "Compromised developer account",
+      "weakness": "Mandatory independent merge review and release enforcement are not verified.",
+      "consequence": "Altered access controls or detection logic could reach a release.",
+      "mitigation": "Require independent PR review and passing CI checks; keep release records.",
+      "owner": "@BACKEND",
+      "cia": "Integrity",
+      "risk": {
+        "likelihood": 3,
+        "financial": 2,
+        "operational": 4,
+        "legal": 2,
+        "reputational": 4,
+        "safety": 1,
+        "rationale": "Draft: change risk is plausible during active development and may affect the whole service.",
+        "treatment": "Require independent PR review and passing CI checks; keep release records.",
+        "owner": "@BACKEND",
+        "review_date": "@REVIEW"
+      }
+    },
+    {
+      "key": "logs",
+      "asset": "Application audit telemetry",
+      "name": "Security telemetry tampering",
+      "technique": "T1485",
+      "actor": "Privileged insider",
+      "weakness": "Audit events share the application database; independent log storage is not deployed.",
+      "consequence": "Detection and incident reconstruction may become incomplete or misleading.",
+      "mitigation": "Separate log storage and restrict modification; verify retention and integrity.",
+      "owner": "@BACKEND",
+      "cia": "Integrity",
+      "risk": {
+        "likelihood": 3,
+        "financial": 2,
+        "operational": 5,
+        "legal": 3,
+        "reputational": 4,
+        "safety": 1,
+        "rationale": "Draft: loss of SOC telemetry directly defeats the monitoring function.",
+        "treatment": "Separate log storage and restrict modification; verify retention and integrity.",
+        "owner": "@BACKEND",
+        "review_date": "@REVIEW"
+      }
+    },
+    {
+      "key": "deps",
+      "asset": "Dependency registries",
+      "name": "Compromised dependency",
+      "technique": "T1195",
+      "actor": "Supply chain attacker",
+      "weakness": "Comprehensive dependency checks and provenance verification are pending.",
+      "consequence": "Malicious or vulnerable code may compromise SOC confidentiality or availability.",
+      "mitigation": "Review dependencies, pin versions and run vulnerability scanning before release.",
+      "owner": "@PLATFORM",
+      "cia": "Confidentiality",
+      "risk": {
+        "likelihood": 3,
+        "financial": 2,
+        "operational": 4,
+        "legal": 3,
+        "reputational": 4,
+        "safety": 1,
+        "rationale": "Draft: third-party code runs inside the application environment; actual compromise not observed.",
+        "treatment": "Review dependencies, pin versions and run vulnerability scanning before release.",
+        "owner": "@PLATFORM",
+        "review_date": "@REVIEW"
+      }
+    },
+    {
+      "key": "guess",
+      "asset": "Sentinel privileged accounts",
+      "name": "Password guessing against SOC accounts",
+      "technique": "T1110",
+      "actor": "Automated attacker",
+      "weakness": "Repeated failed authentication attempts may occur; not all accounts require MFA.",
+      "consequence": "Potential unauthorized access or temporary account denial of service.",
+      "mitigation": "Maintain rate limiting and alert D-001; review MFA coverage.",
+      "owner": "@PLATFORM",
+      "cia": "Confidentiality",
+      "risk": {
+        "likelihood": 4,
+        "financial": 2,
+        "operational": 3,
+        "legal": 2,
+        "reputational": 3,
+        "safety": 1,
+        "rationale": "Draft: five controlled failed Viewer logins triggered AL-001; this is a test, not evidence of real attacker frequency.",
+        "treatment": "Maintain rate limiting and alert D-001; review MFA coverage.",
+        "owner": "@PLATFORM",
+        "review_date": "@REVIEW"
+      }
+    },
+    {
+      "key": "export",
+      "asset": "Application audit telemetry",
+      "name": "Unauthorized security record export",
+      "technique": "T1213",
+      "actor": "Unauthorized user or insider",
+      "weakness": "Fine-grained access review and export restrictions are not independently verified.",
+      "consequence": "Disclosure of account identifiers, IP metadata and investigation history.",
+      "mitigation": "Verify read permissions, minimize sensitive log fields and review access regularly.",
+      "owner": "@PLATFORM",
+      "cia": "Confidentiality",
+      "risk": {
+        "likelihood": 3,
+        "financial": 2,
+        "operational": 3,
+        "legal": 4,
+        "reputational": 3,
+        "safety": 1,
+        "rationale": "Draft: audit metadata is sensitive; legal impact is a provisional assessment, not a legal finding.",
+        "treatment": "Verify read permissions, minimize sensitive log fields and review access regularly.",
+        "owner": "@PLATFORM",
+        "review_date": "@REVIEW"
+      }
+    }
+  ],
+  "controls": [
+    {
+      "key": "auth",
+      "family": "Confidentiality",
+      "clause": "A.8.5",
+      "name": "Privileged MFA and session control",
+      "objective": "@OBJECTIVE",
+      "scope_in": "Sentinel administrator authentication and application sessions",
+      "scope_out": "External accounts and Windows sign-in",
+      "implementation": "Admin TOTP enrollment and MFA verification were demonstrated; periodic coverage review is not yet documented.",
+      "owner": "@PLATFORM",
+      "maturity": 1,
+      "evidence": "",
+      "evidence_date": null,
+      "next_step": "Record privileged account coverage, negative login test and a documented recovery procedure.",
+      "frequency": "Weekly",
+      "primary": true
+    },
+    {
+      "key": "export",
+      "family": "Confidentiality",
+      "clause": "A.5.18",
+      "name": "Restricted security record access",
+      "objective": "@OBJECTIVE",
+      "scope_in": "Sentinel protected audit and administrative endpoints",
+      "scope_out": "External services and workstation files",
+      "implementation": "Server-side role enforcement exists; endpoint-specific access review evidence is still required.",
+      "owner": "@PLATFORM",
+      "maturity": 1,
+      "evidence": "",
+      "evidence_date": null,
+      "next_step": "Run an access matrix test for each role and retain dated results.",
+      "frequency": "Weekly",
+      "primary": false
+    },
+    {
+      "key": "api",
+      "family": "Integrity",
+      "clause": "A.8.28",
+      "name": "Server-side input validation",
+      "objective": "@OBJECTIVE",
+      "scope_in": "Sentinel API write endpoints",
+      "scope_out": "External services and manual file changes",
+      "implementation": "Pydantic validation is implemented; 72 automated tests passed in the local environment; endpoint coverage requires review.",
+      "owner": "@BACKEND",
+      "maturity": 1,
+      "evidence": "",
+      "evidence_date": null,
+      "next_step": "Record valid and invalid API requests and verify rejected data is not persisted.",
+      "frequency": "Weekly",
+      "primary": true
+    },
+    {
+      "key": "code",
+      "family": "Integrity",
+      "clause": "A.8.32",
+      "name": "Independent change approval",
+      "objective": "@OBJECTIVE",
+      "scope_in": "Sentinel source repository and release workflow",
+      "scope_out": "Unrelated local projects",
+      "implementation": "Local Git repository and CI workflow file exist; remote checks and branch protection are not verified.",
+      "owner": "@BACKEND",
+      "maturity": 1,
+      "evidence": "",
+      "evidence_date": null,
+      "next_step": "Configure repository protection and record an independently reviewed pull request.",
+      "frequency": "Weekly",
+      "primary": false
+    },
+    {
+      "key": "logs",
+      "family": "Integrity",
+      "clause": "A.8.15",
+      "name": "Protected audit trail",
+      "objective": "@OBJECTIVE",
+      "scope_in": "Sentinel application audit events",
+      "scope_out": "External endpoint telemetry",
+      "implementation": "Application events are recorded with UTC time and actor; logs share the application database.",
+      "owner": "@BACKEND",
+      "maturity": 1,
+      "evidence": "",
+      "evidence_date": null,
+      "next_step": "Implement independently protected log storage and verify write restrictions.",
+      "frequency": "Weekly",
+      "primary": false
+    }
+  ],
+  "cards": [
+    {
+      "title": "Verify local infrastructure",
+      "owner": "@PLATFORM",
+      "lane": "Platform / Security",
+      "epic": "Initial",
+      "status": "Done",
+      "criterion": "API and PostgreSQL health check succeeds.",
+      "evidence": "Local /api/health returned healthy and connected; screenshot retained in project chat."
+    },
+    {
+      "title": "Register asset inventory and owners",
+      "owner": "@PRODUCT",
+      "lane": "Product / BA",
+      "epic": "Initial",
+      "status": "Review",
+      "criterion": "All actual assets have named owners, criticality and reviewed gaps.",
+      "evidence": ""
+    },
+    {
+      "title": "Validate dark workspace UI",
+      "owner": "@FRONTEND",
+      "lane": "Frontend / QA",
+      "epic": "Repeatable",
+      "status": "Done",
+      "criterion": "Overview and core module screens render.",
+      "evidence": "Local screenshots show Overview, Assets, Risk register, and Project board."
+    },
+    {
+      "title": "Verify admin MFA",
+      "owner": "@PLATFORM",
+      "lane": "Platform / Security",
+      "epic": "Repeatable",
+      "status": "Done",
+      "criterion": "Admin MFA enrollment and successful login are demonstrated.",
+      "evidence": "Security events screenshot includes mfa_verified and login_success on 2026-12-08 UTC."
+    },
+    {
+      "title": "Review threat model and risk register",
+      "owner": "@PRODUCT",
+      "lane": "Product / BA",
+      "epic": "Defined",
+      "status": "Review",
+      "criterion": "Review six to ten risks and all associated assets; approve scoring assumptions.",
+      "evidence": ""
+    },
+    {
+      "title": "Document control scope and ownership",
+      "owner": "@PRODUCT",
+      "lane": "Product / BA",
+      "epic": "Defined",
+      "status": "Ready",
+      "criterion": "Primary confidentiality and integrity controls have agreed scope and accountable owners.",
+      "evidence": ""
+    },
+    {
+      "title": "Run local automated tests",
+      "owner": "@FRONTEND",
+      "lane": "Frontend / QA",
+      "epic": "Repeatable",
+      "status": "Done",
+      "criterion": "All tests in current suite pass.",
+      "evidence": "2026-12-08 UTC: pytest output 72 passed."
+    },
+    {
+      "title": "Verify detection rule D-001",
+      "owner": "@BACKEND",
+      "lane": "Backend / Data",
+      "epic": "Managed",
+      "status": "Done",
+      "criterion": "Five controlled failed logins create a High alert.",
+      "evidence": "AL-001 shown in Alerts and linked to INC-001; local test only."
+    },
+    {
+      "title": "Verify isolated database restore",
+      "owner": "@BACKEND",
+      "lane": "Backend / Data",
+      "epic": "Repeatable",
+      "status": "Done",
+      "criterion": "Restore test succeeds in separate container.",
+      "evidence": "2026-12-08 UTC: restore passed, 4.67 s; nine tables checked."
+    },
+    {
+      "title": "Complete incident exercise runbook",
+      "owner": "@PLATFORM",
+      "lane": "Platform / Security",
+      "epic": "Managed",
+      "status": "Ready",
+      "criterion": "INC-001 contains six steps with actual evidence and honest skipped actions.",
+      "evidence": ""
+    },
+    {
+      "title": "Enable GitHub checks and review gate",
+      "owner": "@BACKEND",
+      "lane": "Backend / Data",
+      "epic": "Defined",
+      "status": "Backlog",
+      "criterion": "Remote CI succeeds and branch rules require review and status checks.",
+      "evidence": ""
+    },
+    {
+      "title": "Review KPI measurements and revise controls",
+      "owner": "@PRODUCT",
+      "lane": "Product / BA",
+      "epic": "Optimized",
+      "status": "Backlog",
+      "criterion": "Record actual measurements and a dated improvement decision.",
+      "evidence": ""
+    },
+    {
+      "title": "Test independent log storage and backup cadence",
+      "owner": "@PLATFORM",
+      "lane": "Platform / Security",
+      "epic": "Managed",
+      "status": "Backlog",
+      "criterion": "Document protected log storage and repeated restore checks.",
+      "evidence": ""
+    }
+  ],
+  "assignments": [
+    {
+      "key": "Plan",
+      "owner": "@PRODUCT",
+      "failure": "Stop the affected change; notify @PRODUCT and @PLATFORM in the team channel immediately; record the finding.",
+      "override": "",
+      "evidence": "Architecture and initial risk register exist; compliance baseline and owner review pending."
+    },
+    {
+      "key": "Code",
+      "owner": "@BACKEND",
+      "failure": "Stop the affected change; notify @PRODUCT and @PLATFORM in the team channel immediately; record the finding.",
+      "override": "",
+      "evidence": "Local Git repository exists; remote independent review not verified."
+    },
+    {
+      "key": "Build",
+      "owner": "@BACKEND",
+      "failure": "Stop the affected change; notify @PRODUCT and @PLATFORM in the team channel immediately; record the finding.",
+      "override": "",
+      "evidence": "Docker Compose build succeeded locally; dependency provenance review pending."
+    },
+    {
+      "key": "Test",
+      "owner": "@FRONTEND",
+      "failure": "Stop the affected change; notify @PRODUCT and @PLATFORM in the team channel immediately; record the finding.",
+      "override": "",
+      "evidence": "72 local pytest tests passed; remote CI not verified."
+    },
+    {
+      "key": "Deploy",
+      "owner": "@PLATFORM",
+      "failure": "Stop the affected change; notify @PRODUCT and @PLATFORM in the team channel immediately; record the finding.",
+      "override": "",
+      "evidence": "Local Docker deployment and health check succeeded; no production deployment."
+    },
+    {
+      "key": "Monitor",
+      "owner": "@PLATFORM",
+      "failure": "Stop the affected change; notify @PRODUCT and @PLATFORM in the team channel immediately; record the finding.",
+      "override": "",
+      "evidence": "AL-001 and INC-001 recorded; isolated restore passed."
+    },
+    {
+      "key": "Improve",
+      "owner": "@PRODUCT",
+      "failure": "Stop the affected change; notify @PRODUCT and @PLATFORM in the team channel immediately; record the finding.",
+      "override": "",
+      "evidence": "Runbook and KPI modules exist; documented completed improvement loop pending."
+    },
+    {
+      "key": "Review",
+      "owner": "@BACKEND",
+      "failure": "Stop the affected change; notify @PRODUCT and @PLATFORM in the team channel immediately; record the finding.",
+      "override": "Proposed policy: @PRODUCT and @PLATFORM approve a documented exception with a correction deadline before release; no override for exposed secrets. Verify team approval.",
+      "evidence": "Not enforced: remote branch protection not verified."
+    },
+    {
+      "key": "Secrets",
+      "owner": "@PLATFORM",
+      "failure": "Stop the affected change; notify @PRODUCT and @PLATFORM in the team channel immediately; record the finding.",
+      "override": "Proposed policy: @PRODUCT and @PLATFORM approve a documented exception with a correction deadline before release; no override for exposed secrets. Verify team approval.",
+      "evidence": "Workflow exists; remote execution not verified."
+    },
+    {
+      "key": "Tests",
+      "owner": "@FRONTEND",
+      "failure": "Stop the affected change; notify @PRODUCT and @PLATFORM in the team channel immediately; record the finding.",
+      "override": "Proposed policy: @PRODUCT and @PLATFORM approve a documented exception with a correction deadline before release; no override for exposed secrets. Verify team approval.",
+      "evidence": "72 local tests passed; remote required check not verified."
+    }
+  ],
+  "plans": [
+    {
+      "key": "auth",
+      "target_level": 3,
+      "design": "Document mandatory admin MFA and session revocation, with named review and evidence.",
+      "tasks": [
+        {
+          "task": "Review privileged account MFA coverage",
+          "tool": "Users & Permissions",
+          "owner": "@PLATFORM",
+          "due": "@REVIEW",
+          "exit_criterion": "Every active admin has MFA enabled and a dated record."
+        },
+        {
+          "task": "Verify negative authentication cases",
+          "tool": "Local browser and Audit Logs",
+          "owner": "@PLATFORM",
+          "due": "@REVIEW",
+          "exit_criterion": "Missing or incorrect OTP is rejected; valid fresh OTP succeeds."
+        },
+        {
+          "task": "Document recovery and access review procedure",
+          "tool": "Project documentation",
+          "owner": "@PLATFORM",
+          "due": "@REVIEW",
+          "exit_criterion": "Named owner approves procedure and records a completed review."
+        }
+      ],
+      "operation": "Review MFA coverage weekly; investigate exceptions and record results."
+    },
+    {
+      "key": "api",
+      "target_level": 3,
+      "design": "Define and test input validation for protected write endpoints.",
+      "tasks": [
+        {
+          "task": "Identify protected write endpoints",
+          "tool": "FastAPI Swagger",
+          "owner": "@BACKEND",
+          "due": "@REVIEW",
+          "exit_criterion": "Endpoint list and expected validation rules are recorded."
+        },
+        {
+          "task": "Run representative negative API tests",
+          "tool": "pytest and Swagger",
+          "owner": "@BACKEND",
+          "due": "@REVIEW",
+          "exit_criterion": "Invalid requests are rejected and no invalid records are persisted."
+        },
+        {
+          "task": "Record validation procedure and results",
+          "tool": "Project documentation",
+          "owner": "@BACKEND",
+          "due": "@REVIEW",
+          "exit_criterion": "Procedure and dated completed run are available."
+        }
+      ],
+      "operation": "Review validation checks each release; file a defect on regression."
+    }
+  ],
+  "kpis": [
+    {
+      "key": "auth",
+      "name": "Admin MFA coverage",
+      "source": "Users & Permissions: enabled MFA among active admins",
+      "cadence": "Weekly",
+      "target": 100,
+      "comparison": ">=",
+      "unit": "%",
+      "consequence": "Investigate and enroll any uncovered admin before release.",
+      "owner": "@PLATFORM",
+      "kind": "Leading"
+    },
+    {
+      "key": "auth",
+      "name": "Successful unauthorized admin authentication",
+      "source": "Audit Logs and investigation records; confirmed cases only",
+      "cadence": "Weekly",
+      "target": 0,
+      "comparison": "<=",
+      "unit": "cases",
+      "consequence": "Open an incident and review affected sessions.",
+      "owner": "@PLATFORM",
+      "kind": "Lagging"
+    },
+    {
+      "key": "api",
+      "name": "Validation test pass rate",
+      "source": "Dated negative API test report",
+      "cadence": "Each release",
+      "target": 100,
+      "comparison": ">=",
+      "unit": "%",
+      "consequence": "Stop release and fix failing cases.",
+      "owner": "@BACKEND",
+      "kind": "Leading"
+    },
+    {
+      "key": "api",
+      "name": "Protected write endpoint review coverage",
+      "source": "Reviewed endpoints divided by listed protected write endpoints",
+      "cadence": "Each release",
+      "target": 100,
+      "comparison": ">=",
+      "unit": "%",
+      "consequence": "Complete missing tests before release approval.",
+      "owner": "@BACKEND",
+      "kind": "Leading"
+    }
+  ]
+}
