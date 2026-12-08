@@ -23,7 +23,6 @@ class ThreatInput(BaseModel):
     def named_owner(cls, value):
         return AssetInput.named_owner(value)
 
-COLS='id,asset_id,name,technique,actor,weakness,consequence,mitigation,owner,cia,archived,created_at,updated_at'
 
 def init_threats(engine):
     with engine.begin() as c:
@@ -64,8 +63,8 @@ def list_threats(request: Request,response: Response,user=Depends(current_user))
 def create_threat(body:ThreatInput,request:Request,user=Depends(can_write)):
     with request.app.state.engine.begin() as c:
         check_asset(c,body.asset_id)
-        row=c.execute(text(f'''INSERT INTO soc_threats(asset_id,name,technique,actor,weakness,consequence,mitigation,owner,cia)
-            VALUES (:asset_id,:name,:technique,:actor,:weakness,:consequence,:mitigation,:owner,:cia) RETURNING {COLS}'''),body.model_dump()).mappings().one()
+        row=c.execute(text('''INSERT INTO soc_threats(asset_id,name,technique,actor,weakness,consequence,mitigation,owner,cia)
+            VALUES (:asset_id,:name,:technique,:actor,:weakness,:consequence,:mitigation,:owner,:cia) RETURNING id,asset_id,name,technique,actor,weakness,consequence,mitigation,owner,cia,archived,created_at,updated_at'''),body.model_dump()).mappings().one()
         audit(c,request,user['username'],f'threat_created:{row["id"]}','success')
         return dict(row)
 
@@ -73,9 +72,9 @@ def create_threat(body:ThreatInput,request:Request,user=Depends(can_write)):
 def update_threat(threat_id:int,body:ThreatInput,request:Request,user=Depends(can_write)):
     with request.app.state.engine.begin() as c:
         check_asset(c,body.asset_id)
-        row=c.execute(text(f'''UPDATE soc_threats SET asset_id=:asset_id,name=:name,technique=:technique,actor=:actor,
+        row=c.execute(text('''UPDATE soc_threats SET asset_id=:asset_id,name=:name,technique=:technique,actor=:actor,
           weakness=:weakness,consequence=:consequence,mitigation=:mitigation,owner=:owner,cia=:cia,updated_at=now()
-          WHERE id=:id AND NOT archived RETURNING {COLS}'''),{**body.model_dump(),'id':threat_id}).mappings().first()
+          WHERE id=:id AND NOT archived RETURNING id,asset_id,name,technique,actor,weakness,consequence,mitigation,owner,cia,archived,created_at,updated_at'''),{**body.model_dump(),'id':threat_id}).mappings().first()
         if row is None: raise HTTPException(404,'Active scenario not found')
         audit(c,request,user['username'],f'threat_updated:{threat_id}','success')
         return dict(row)
@@ -83,7 +82,7 @@ def update_threat(threat_id:int,body:ThreatInput,request:Request,user=Depends(ca
 @router.post('/{threat_id}/archive')
 def archive_threat(threat_id:int,request:Request,user=Depends(can_write)):
     with request.app.state.engine.begin() as c:
-        row=c.execute(text(f'UPDATE soc_threats SET archived=TRUE,updated_at=now() WHERE id=:id AND NOT archived RETURNING {COLS}'),{'id':threat_id}).mappings().first()
+        row=c.execute(text('UPDATE soc_threats SET archived=TRUE,updated_at=now() WHERE id=:id AND NOT archived RETURNING id,asset_id,name,technique,actor,weakness,consequence,mitigation,owner,cia,archived,created_at,updated_at'),{'id':threat_id}).mappings().first()
         if row is None: raise HTTPException(404,'Active scenario not found')
         audit(c,request,user['username'],f'threat_archived:{threat_id}','success')
         return dict(row)

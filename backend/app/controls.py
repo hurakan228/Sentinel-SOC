@@ -37,7 +37,6 @@ class ControlInput(BaseModel):
         if self.primary and self.family=='Availability': raise ValueError('Primary plans are for confidentiality and integrity')
         return self
 
-FIELDS=list(ControlInput.model_fields)
 def init_controls(engine):
     with engine.begin() as c:
         c.execute(text('''CREATE TABLE IF NOT EXISTS soc_controls (
@@ -74,8 +73,8 @@ def create_control(body:ControlInput,request:Request,user=Depends(write_access))
     try:
         with request.app.state.engine.begin() as c:
             validate_reference(c,body)
-            cols=','.join('"'+f+'"' for f in FIELDS); vals=','.join(':'+f for f in FIELDS)
-            row=c.execute(text(f'INSERT INTO soc_controls({cols}) VALUES ({vals}) RETURNING *'),body.model_dump()).mappings().one()
+
+            row=c.execute(text('INSERT INTO soc_controls("risk_id","family","clause","name","objective","scope_in","scope_out","implementation","owner","maturity","evidence","evidence_date","next_step","frequency","primary") VALUES (:risk_id,:family,:clause,:name,:objective,:scope_in,:scope_out,:implementation,:owner,:maturity,:evidence,:evidence_date,:next_step,:frequency,:primary) RETURNING *'),body.model_dump()).mappings().one()
             audit(c,request,user['username'],f'control_created:{row["id"]}','success')
             return dict(row)
     except IntegrityError: raise HTTPException(409,'Conflicting active or primary control')
@@ -86,8 +85,8 @@ def update_control(id:int,body:ControlInput,request:Request,user=Depends(write_a
     try:
         with request.app.state.engine.begin() as c:
             validate_reference(c,body,id)
-            assignments=','.join(f'"{f}"=:{f}' for f in FIELDS)
-            row=c.execute(text(f'UPDATE soc_controls SET {assignments},updated_at=now() WHERE id=:id AND NOT archived RETURNING *'),{**body.model_dump(),'id':id}).mappings().first()
+
+            row=c.execute(text('UPDATE soc_controls SET "risk_id"=:risk_id,"family"=:family,"clause"=:clause,"name"=:name,"objective"=:objective,"scope_in"=:scope_in,"scope_out"=:scope_out,"implementation"=:implementation,"owner"=:owner,"maturity"=:maturity,"evidence"=:evidence,"evidence_date"=:evidence_date,"next_step"=:next_step,"frequency"=:frequency,"primary"=:primary,updated_at=now() WHERE id=:id AND NOT archived RETURNING *'),{**body.model_dump(),'id':id}).mappings().first()
             if row is None: raise HTTPException(404,'Active control not found')
             audit(c,request,user['username'],f'control_updated:{id}','success');return dict(row)
     except IntegrityError: raise HTTPException(409,'Conflicting active or primary control')

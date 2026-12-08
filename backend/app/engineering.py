@@ -57,11 +57,11 @@ def save_card(body,request,user,id=None):
         validate_card(body,count)
         p=body.model_dump()
         if id is None:
-            cols=','.join(p); vals=','.join(':'+k for k in p)
-            id=c.execute(text(f'INSERT INTO soc_board({cols}) VALUES ({vals}) RETURNING id'),p).scalar_one()
+
+            id=c.execute(text('INSERT INTO soc_board(title,owner,lane,epic,status,criterion,evidence) VALUES (:title,:owner,:lane,:epic,:status,:criterion,:evidence) RETURNING id'),p).scalar_one()
         else:
-            sets=','.join(k+'=:'+k for k in p)
-            if not c.execute(text(f'UPDATE soc_board SET {sets},updated_at=now() WHERE id=:id RETURNING id'),{**p,'id':id}).first(): raise HTTPException(404,'Card not found')
+
+            if not c.execute(text('UPDATE soc_board SET title=:title,owner=:owner,lane=:lane,epic=:epic,status=:status,criterion=:criterion,evidence=:evidence,updated_at=now() WHERE id=:id RETURNING id'),{**p,'id':id}).first(): raise HTTPException(404,'Card not found')
         audit(c,request,user['username'],f'board_saved:{id}','success')
     return {'id':id}
 
