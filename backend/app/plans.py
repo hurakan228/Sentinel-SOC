@@ -84,8 +84,8 @@ def create_kpi(body:KPI,request:Request,user=Depends(write_access)):
             if not c.execute(text('SELECT control_id FROM soc_plans WHERE control_id=:id'),{'id':body.control_id}).first(): raise HTTPException(409,'Save the implementation plan first')
             c.execute(text('LOCK TABLE soc_kpis IN SHARE ROW EXCLUSIVE MODE'))
             if c.execute(text('SELECT count(*) FROM soc_kpis')).scalar_one()>=5: raise HTTPException(409,'Course KPI limit is five')
-            p=body.model_dump(); cols=','.join(p); vals=','.join(':'+k for k in p)
-            id=c.execute(text(f'INSERT INTO soc_kpis({cols}) VALUES ({vals}) RETURNING id'),p).scalar_one()
+            p=body.model_dump()
+            id=c.execute(text('INSERT INTO soc_kpis(control_id,name,source,cadence,target,comparison,unit,consequence,owner,kind) VALUES (:control_id,:name,:source,:cadence,:target,:comparison,:unit,:consequence,:owner,:kind) RETURNING id'),p).scalar_one()
             audit(c,request,user['username'],f'kpi_created:{id}','success')
             return {'id':id}
     except IntegrityError: raise HTTPException(409,'KPI already exists')

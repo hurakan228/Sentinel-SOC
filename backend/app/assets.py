@@ -33,7 +33,6 @@ class AssetInput(BaseModel):
             raise ValueError('A gap requires a review date.')
         return self
 
-COLS = 'id,name,category,detail,owner,criticality,impact,gap,review_date,archived,created_at,updated_at'
 
 def init_assets(engine):
     with engine.begin() as c:
@@ -57,22 +56,22 @@ def can_write(request: Request, user=Depends(current_user)):
 def list_assets(request: Request, response: Response, user=Depends(current_user)):
     response.headers['Cache-Control']='no-store'
     with request.app.state.engine.connect() as c:
-        return [dict(row) for row in c.execute(text(f'SELECT {COLS} FROM soc_assets ORDER BY archived,id')).mappings()]
+        return [dict(row) for row in c.execute(text('SELECT id,name,category,detail,owner,criticality,impact,gap,review_date,archived,created_at,updated_at FROM soc_assets ORDER BY archived,id')).mappings()]
 
 @router.post('', status_code=201)
 def create_asset(body: AssetInput, request: Request, user=Depends(can_write)):
     with request.app.state.engine.begin() as c:
-        row=c.execute(text(f'''INSERT INTO soc_assets(name,category,detail,owner,criticality,impact,gap,review_date)
-          VALUES (:name,:category,:detail,:owner,:criticality,:impact,:gap,:review_date) RETURNING {COLS}'''),body.model_dump()).mappings().one()
+        row=c.execute(text('''INSERT INTO soc_assets(name,category,detail,owner,criticality,impact,gap,review_date)
+          VALUES (:name,:category,:detail,:owner,:criticality,:impact,:gap,:review_date) RETURNING id,name,category,detail,owner,criticality,impact,gap,review_date,archived,created_at,updated_at'''),body.model_dump()).mappings().one()
         audit(c,request,user['username'],f'asset_created:{row["id"]}','success')
         return dict(row)
 
 @router.put('/{asset_id}')
 def update_asset(asset_id: int, body: AssetInput, request: Request, user=Depends(can_write)):
     with request.app.state.engine.begin() as c:
-        row=c.execute(text(f'''UPDATE soc_assets SET name=:name,category=:category,detail=:detail,owner=:owner,
+        row=c.execute(text('''UPDATE soc_assets SET name=:name,category=:category,detail=:detail,owner=:owner,
           criticality=:criticality,impact=:impact,gap=:gap,review_date=:review_date,updated_at=now()
-          WHERE id=:id AND NOT archived RETURNING {COLS}'''),{**body.model_dump(),'id':asset_id}).mappings().first()
+          WHERE id=:id AND NOT archived RETURNING id,name,category,detail,owner,criticality,impact,gap,review_date,archived,created_at,updated_at'''),{**body.model_dump(),'id':asset_id}).mappings().first()
         if row is None: raise HTTPException(404,'Active asset not found')
         audit(c,request,user['username'],f'asset_updated:{asset_id}','success')
         return dict(row)
@@ -80,7 +79,7 @@ def update_asset(asset_id: int, body: AssetInput, request: Request, user=Depends
 @router.post('/{asset_id}/archive')
 def archive_asset(asset_id: int, request: Request, user=Depends(can_write)):
     with request.app.state.engine.begin() as c:
-        row=c.execute(text(f'UPDATE soc_assets SET archived=TRUE,updated_at=now() WHERE id=:id AND NOT archived RETURNING {COLS}'),{'id':asset_id}).mappings().first()
+        row=c.execute(text('UPDATE soc_assets SET archived=TRUE,updated_at=now() WHERE id=:id AND NOT archived RETURNING id,name,category,detail,owner,criticality,impact,gap,review_date,archived,created_at,updated_at'),{'id':asset_id}).mappings().first()
         if row is None: raise HTTPException(404,'Active asset not found')
         audit(c,request,user['username'],f'asset_archived:{asset_id}','success')
         return dict(row)

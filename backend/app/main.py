@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import create_engine, text
 from app.auth import router, init_schema
+from app.http_security import SecurityHeadersMiddleware, register_local_docs
 from app.mfa import cipher
 from app.assets import router as assets_router, init_assets
 from app.architecture import router as architecture_router, init_architecture
@@ -52,8 +53,10 @@ async def lifespan(app: FastAPI):
             await worker
         engine.dispose()
 
-app = FastAPI(title='Sentinel SOC API', description='Security Operations and Governance Platform', version='0.13.0', lifespan=lifespan)
+app = FastAPI(title='Sentinel SOC API', description='Security Operations and Governance Platform', version='0.13.0', lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5174'], allow_credentials=True, allow_methods=['GET','POST','PUT'], allow_headers=['Content-Type'])
+app.add_middleware(SecurityHeadersMiddleware)
+register_local_docs(app)
 app.include_router(router)
 app.include_router(assets_router)
 app.include_router(architecture_router)
