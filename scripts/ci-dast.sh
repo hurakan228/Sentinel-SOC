@@ -9,39 +9,94 @@ cd "$(dirname "$0")/.."
 project="sentinel-ci-dast-$(python -c 'import secrets;print(secrets.token_hex(6))')"
 export SOC_DAST_PASSWORD="$(python -c 'import secrets;print(secrets.token_hex(32))')"
 export SOC_DAST_MFA_KEY="$(python -c 'import secrets,base64;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())')"
-compose=(docker compose -p "$project" -f compose.dast.yml)
 work="$(mktemp -d)"
+export SOC_DAST_CADDYFILE="$work/Caddyfile"
+compose=(docker compose -p "$project" -f compose.dast.yml)
 trap '"${compose[@]}" down -v --remove-orphans; rm -rf "$work"' EXIT
 mkdir -p zap-reports
-# Only synthetic scan reports in this directory; ZAP runs with a different UID.
 chmod 777 zap-reports
+# Retain the real gateway security configuration, changing only its CI hostname.
+python - <<'PYTHON'
+from pathlib import Path
+import os
+source = Path("frontend/Caddyfile").read_text()
+old = "https://localhost:8443 {"
+if source.count(old) != 1:
+    raise SystemExit("Unexpected gateway site address; review CI configuration")
+Path(os.environ["SOC_DAST_CADDYFILE"]).write_text(
+    source.replace(old, "https://gateway:8443 {"), encoding="utf-8"
+)
+PYTHON
+chmod 644 "$SOC_DAST_CADDYFILE"
+image=ghcr.io/zaproxy/zaproxy:stable
+docker pull "$image"
 "${compose[@]}" up -d --build
+network="${project}_edge"
+target="https://gateway:8443"
 ready=0
 for i in {1..60}; do
-  if "${compose[@]}" cp gateway:/data/caddy/pki/authorities/local/root.crt "$work/root.crt" >/dev/null 2>&1 && 
-     curl --silent --fail --max-time 5 --cacert "$work/root.crt" https://localhost:8443/api/health > "$work/health.json" &&
-     python -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x=={"api":"healthy","database":"connected"}' "$work/health.json"; then
+  if "${compose[@]}" cp gateway:/data/caddy/pki/authorities/local/root.crt "$work/root.crt" >/dev/null 2>&1 && [[ -s "$work/root.crt" ]]; then
     ready=1; break
   fi
   sleep 2
 done
-[[ "$ready" == 1 ]] || { echo 'HTTPS readiness failed'; exit 1; }
-# Ensure frontend and OpenAPI exist before scanning. No curl -k.
-curl --silent --fail --cacert "$work/root.crt" https://localhost:8443/ > "$work/index.html"
-curl --silent --fail --cacert "$work/root.crt" https://localhost:8443/openapi.json > "$work/openapi.json"
-python -c 'import json,sys; assert json.load(open(sys.argv[1]))["paths"]' "$work/openapi.json"
-image=ghcr.io/zaproxy/zaproxy:stable
-docker pull "$image"
+if [[ "$ready" != 1 ]]; then
+  "${compose[@]}" logs --tail 50 gateway backend > zap-reports/readiness.log 2>&1
+  cat zap-reports/readiness.log
+  echo 'Local CA unavailable' >&2; exit 1
+fi
+chmod 644 "$work/root.crt"
+# Use the very same scanner image and network for preflight. Validate the CA
+# and hostname with Python TLS, without disabling certificate checks.
+if ! docker run --rm -i --network "$network" \
+  -v "$work/root.crt:/tmp/sentinel-ci-root.crt:ro" \
+  --entrypoint python3 "$image" - > zap-reports/preflight.log 2>&1 <<'PYTHON'
+import json, ssl, time, urllib.request
+ctx = ssl.create_default_context(cafile="/tmp/sentinel-ci-root.crt")
+opener = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ctx)
+)
+base = "https://gateway:8443"
+def get(path):
+    with opener.open(base + path, timeout=5) as response:
+        if response.status != 200:
+            raise RuntimeError(f"HTTP {response.status}")
+        return response.read()
+for attempt in range(60):
+    try:
+        if json.loads(get("/api/health")) != {"api": "healthy", "database": "connected"}:
+            raise RuntimeError("API or database not ready")
+        if b"<html" not in get("/").lower():
+            raise RuntimeError("Frontend HTML missing")
+        if not json.loads(get("/openapi.json"))["paths"]:
+            raise RuntimeError("OpenAPI paths missing")
+        print("PASS: scanner-network DNS, TLS, API health, frontend and OpenAPI")
+        break
+    except Exception as exc:
+        print(f"Preflight attempt {attempt + 1}: {exc}", flush=True)
+        time.sleep(2)
+else:
+    raise SystemExit("Scanner-network HTTPS preflight failed")
+PYTHON
+then
+  cat zap-reports/preflight.log
+  "${compose[@]}" logs --tail 50 gateway backend > zap-reports/readiness.log 2>&1
+  exit 1
+fi
+cat zap-reports/preflight.log
 run_scan() {
   local name="$1"; shift
   local rc=0
-  docker run --rm --network host -v "$PWD/zap-reports:/zap/wrk:rw" "$image" "$@" -r "$name.html" -J "$name.json" > "zap-reports/$name.log" 2>&1 || rc=$?
+  docker run --rm --network "$network" -v "$PWD/zap-reports:/zap/wrk:rw" "$image" "$@" -r "$name.html" -J "$name.json" > "zap-reports/$name.log" 2>&1 || rc=$?
   echo "$name exit code: $rc"
   # 1/2 are finding statuses; fail on tool errors and evaluate severity from JSON.
-  [[ "$rc" == 0 || "$rc" == 1 || "$rc" == 2 ]] && [[ -s "zap-reports/$name.json" ]]
+  if [[ "$rc" != 0 && "$rc" != 1 && "$rc" != 2 ]] || [[ ! -s "zap-reports/$name.json" ]]; then
+    tail -n 80 "zap-reports/$name.log"
+    return 1
+  fi
 }
 failed=0
-run_scan frontend zap-baseline.py -t https://localhost:8443/ -m 1 -T 5 -j || failed=1
-run_scan api zap-api-scan.py -t https://localhost:8443/openapi.json -f openapi -S -T 5 || failed=1
+run_scan frontend zap-baseline.py -t "$target/" -m 1 -T 5 -j || failed=1
+run_scan api zap-api-scan.py -t "$target/openapi.json" -f openapi -S -T 5 || failed=1
 python scripts/zap-gate.py zap-reports/frontend.json zap-reports/api.json || failed=1
 exit "$failed"

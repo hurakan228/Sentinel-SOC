@@ -27,7 +27,8 @@ services:
         condition: service_healthy
   gateway:
     build: ./frontend
-    ports: ["127.0.0.1:8443:8443"]
+    volumes:
+      - "${SOC_DAST_CADDYFILE:?Use ci-dast.sh}:/etc/caddy/Caddyfile:ro"
     networks: [edge, application]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
