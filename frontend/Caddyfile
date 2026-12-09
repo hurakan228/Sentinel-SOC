@@ -1,0 +1,33 @@
+{
+    admin off
+    skip_install_trust
+    auto_https disable_redirects
+}
+
+https://localhost:8443 {
+    tls internal {
+        protocols tls1.2 tls1.3
+    }
+    encode gzip
+    @backend path /api /api/* /docs /docs-assets/* /openapi.json /redoc
+    handle @backend {
+        reverse_proxy backend:8000
+    }
+    handle {
+        header {
+            -Server
+            X-Content-Type-Options nosniff
+            X-Frame-Options DENY
+            Referrer-Policy no-referrer
+            Cross-Origin-Opener-Policy same-origin
+            Cross-Origin-Embedder-Policy require-corp
+            Cross-Origin-Resource-Policy same-origin
+            Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+            Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+            Cache-Control no-store
+        }
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}

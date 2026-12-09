@@ -1,5 +1,4 @@
 from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 
 from app.http_security import SecurityHeadersMiddleware, HEADERS, register_local_docs
@@ -7,9 +6,6 @@ from app.http_security import SecurityHeadersMiddleware, HEADERS, register_local
 
 def client(tmp_path):
     app = FastAPI(docs_url=None, redoc_url=None)
-    app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5174'],
-                       allow_credentials=True, allow_methods=['GET', 'POST', 'PUT'],
-                       allow_headers=['Content-Type'])
     app.add_middleware(SecurityHeadersMiddleware)
     register_local_docs(app, tmp_path)
 
@@ -24,11 +20,11 @@ def client(tmp_path):
     return TestClient(app)
 
 
-def test_headers_and_cors(tmp_path):
-    r = client(tmp_path).get('/api/example', headers={'Origin': 'http://localhost:5174'})
+def test_headers_and_no_cross_origin_grant(tmp_path):
+    r = client(tmp_path).get('/api/example', headers={'Origin': 'https://untrusted.invalid'})
     assert r.status_code == 200
-    assert r.headers['access-control-allow-origin'] == 'http://localhost:5174'
-    assert r.headers['access-control-allow-credentials'] == 'true'
+    assert 'access-control-allow-origin' not in r.headers
+    assert 'access-control-allow-credentials' not in r.headers
     for name, value in HEADERS.items():
         assert r.headers[name] == value
 
@@ -44,9 +40,9 @@ def test_error_headers(tmp_path):
 
 def test_preflight(tmp_path):
     r = client(tmp_path).options('/api/example', headers={
-        'Origin': 'http://localhost:5174', 'Access-Control-Request-Method': 'GET'})
-    assert r.status_code == 200
-    assert r.headers['access-control-allow-origin'] == 'http://localhost:5174'
+        'Origin': 'https://untrusted.invalid', 'Access-Control-Request-Method': 'GET'})
+    assert r.status_code == 405
+    assert 'access-control-allow-origin' not in r.headers
     assert r.headers['x-frame-options'] == 'DENY'
 
 

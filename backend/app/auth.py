@@ -7,14 +7,13 @@ from pydantic import BaseModel, Field
 from pwdlib import PasswordHash
 from sqlalchemy import text
 from app.mfa import open_secret, verify
+from app.session_security import COOKIE, check_origin, set_session_cookie, clear_session_cookie, SESSION_SECONDS
 
 router = APIRouter(prefix='/api', tags=['Identity and access'])
 password_hash = PasswordHash.recommended()
 # Verify a hash even for a nonexistent username to reduce timing differences.
 DUMMY_HASH = password_hash.hash(secrets.token_urlsafe(32))
-COOKIE = 'sentinel_session'
 ROLES = ('admin','analyst','engineer','viewer')
-ALLOWED_ORIGINS = {'http://localhost:5174', 'http://localhost:8015'}
 
 def init_schema(engine):
     statements = [
@@ -44,11 +43,6 @@ def digest(token):
 def audit(conn, request, actor, event, result):
     conn.execute(text('INSERT INTO soc_audit(id,actor,event,source_ip,result,request_id) VALUES (:id,:actor,:event,:ip,:result,:rid)'),
         {'id':uuid4(), 'actor':actor[:64], 'event':event, 'ip':request.client.host if request.client else 'unknown', 'result':result, 'rid':uuid4()})
-
-def check_origin(request: Request):
-    # Browser mutations must come from the local application or its API docs.
-    if request.headers.get('origin') not in ALLOWED_ORIGINS:
-        raise HTTPException(403, 'Origin not allowed')
 
 def current_user(request: Request):
     token = request.cookies.get(COOKIE)
@@ -108,13 +102,12 @@ def login(body: Login, request: Request, response: Response):
                 if old_token and len(old_token) <= 128:
                     conn.execute(text('DELETE FROM soc_sessions WHERE token_hash=:token'), {'token':digest(old_token)})
                 conn.execute(text('DELETE FROM soc_sessions WHERE expires_at<=now()'))
-                conn.execute(text('INSERT INTO soc_sessions(token_hash,user_id,expires_at) VALUES (:token,:user,:expiry)'), {'token':digest(token),'user':row['id'],'expiry':datetime.now(timezone.utc)+timedelta(hours=8)})
+                conn.execute(text('INSERT INTO soc_sessions(token_hash,user_id,expires_at) VALUES (:token,:user,:expiry)'), {'token':digest(token),'user':row['id'],'expiry':datetime.now(timezone.utc)+timedelta(seconds=SESSION_SECONDS)})
                 audit(conn, request, username, 'login_success', 'success')
                 result = {'username':row['username'],'role':row['role']}
     if failure:
         raise HTTPException(failure, 'Too many attempts. Try again later.' if failure==429 else 'MFA enrollment required. Contact your local administrator.' if failure==403 else 'Invalid credentials or authentication code')
-    # HTTP loopback development only; use Secure cookies and HTTPS for production.
-    response.set_cookie(COOKIE, token, httponly=True, secure=False, samesite='strict', max_age=28800, path='/api')
+    set_session_cookie(response, token)
     response.headers['Cache-Control'] = 'no-store'
     return result
 
@@ -129,7 +122,7 @@ def logout(request: Request, response: Response, user=Depends(current_user)):
     with request.app.state.engine.begin() as conn:
         conn.execute(text('DELETE FROM soc_sessions WHERE token_hash=:token'), {'token':digest(request.cookies[COOKIE])})
         audit(conn, request, user['username'], 'logout', 'success')
-    response.delete_cookie(COOKIE, path='/api', httponly=True, samesite='strict')
+    clear_session_cookie(response)
     return {'status':'signed_out'}
 
 @router.get('/users')

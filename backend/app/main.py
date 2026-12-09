@@ -3,7 +3,6 @@ from contextlib import suppress
 import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import create_engine, text
 from app.auth import router, init_schema
 from app.http_security import SecurityHeadersMiddleware, register_local_docs
@@ -53,8 +52,7 @@ async def lifespan(app: FastAPI):
             await worker
         engine.dispose()
 
-app = FastAPI(title='Sentinel SOC API', description='Security Operations and Governance Platform', version='0.13.0', lifespan=lifespan, docs_url=None, redoc_url=None)
-app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5174'], allow_credentials=True, allow_methods=['GET','POST','PUT'], allow_headers=['Content-Type'])
+app = FastAPI(title='Sentinel SOC API', description='Security Operations and Governance Platform', version='0.14.0', lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(SecurityHeadersMiddleware)
 register_local_docs(app)
 app.include_router(router)
@@ -71,7 +69,7 @@ app.include_router(engineering_router)
 
 @app.get('/')
 def root():
-    return {'service':'Sentinel SOC','status':'online','version':'0.13.0'}
+    return {'service':'Sentinel SOC','status':'online','version':'0.14.0'}
 
 @app.get('/api/health')
 def health():

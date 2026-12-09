@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
-$base = 'http://localhost:8015/api'
-$headers = @{ Origin = 'http://localhost:8015' }
+$base = 'https://localhost:8443/api'
+$headers = @{ Origin = 'https://localhost:8443' }
 $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 function Call-Api($method, $path, $body=$null) {
     $params = @{Method=$method; Uri=($base+$path); Headers=$headers; WebSession=$session; ErrorAction='Stop'}

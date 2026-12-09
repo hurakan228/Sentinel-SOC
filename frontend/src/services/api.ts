@@ -1,4 +1,5 @@
-const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8015").replace(/\/$/, "");
+// All browser requests stay on the HTTPS gateway origin.
+const API_URL = "";
 
 export interface HealthResponse {
   api: string;
