@@ -248,3 +248,49 @@ def test_login_origin_and_anonymous_logout():
     with closing(client()) as c:
         assert c.post('/api/auth/login',json={'username':ident[0],'password':ident[1]},headers={'Origin':'https://untrusted.invalid'}).status_code==403
         assert c.post('/api/auth/logout').status_code==401
+
+
+def test_mfa_recovery_rotates_and_revokes(monkeypatch):
+    from app import recover_mfa as recovery
+    from app.mfa import verify, open_secret
+    ident = identity('admin', mfa=True)
+    username, password, old_secret = ident
+    previous = recovery.prepare(engine, username, password)
+    now = int(time.time())
+    counter = now // 30
+    new = new_secret()
+    # Use the previous window for the enrollment proof, allowing the current code for login.
+    # Fix the proof clock only, while exercising real cryptographic verification.
+    monkeypatch.setattr(recovery, 'verify', lambda secret, otp: verify(secret, otp, now=now))
+    old_code = code_at(old_secret, counter)
+    while old_code in {code_at(new, n) for n in range(counter-1, counter+3)}:
+        new = new_secret()
+    with closing(client()) as c, closing(client()) as fresh:
+        assert sign_in(c, ident).status_code == 200
+        assert recovery.recover(engine, username, password, previous, new, code_at(new, counter-1), 'IT-RECOVERY') >= 1
+        assert c.get('/api/auth/me').status_code == 401
+        assert sign_in(fresh, ident, old_code).status_code == 401
+        assert sign_in(fresh, (username, password, new)).status_code == 200
+    with engine.connect() as c:
+        row = c.execute(text('SELECT mfa_secret FROM soc_users WHERE username=:u'), {'u': username}).scalar_one()
+        assert open_secret(row) == new and row != previous
+        assert c.execute(text("SELECT count(*) FROM soc_audit WHERE actor=:u AND event='mfa_recovered:IT-RECOVERY' AND result='success'"), {'u': username}).scalar_one() == 1
+    with pytest.raises(ValueError):
+        recovery.recover(engine, username, password, previous, new_secret(), '000000', 'IT-STALE')
+
+
+@pytest.mark.parametrize('scenario', ['wrong_password', 'bad_proof', 'same_secret', 'nonadmin', 'inactive', 'unenrolled', 'bad_ticket'])
+def test_mfa_recovery_rejects_invalid_cases(scenario):
+    from app import recover_mfa as recovery
+    role = 'viewer' if scenario == 'nonadmin' else 'admin'
+    username, password, secret = identity(role, mfa=scenario != 'unenrolled', active=scenario != 'inactive')
+    with engine.connect() as c:
+        previous = c.execute(text('SELECT mfa_secret FROM soc_users WHERE username=:u'), {'u': username}).scalar_one()
+    new = secret if scenario == 'same_secret' else new_secret()
+    otp = 'invalid' if scenario == 'bad_proof' else code_at(new, int(time.time())//30)
+    with pytest.raises(ValueError):
+        recovery.recover(engine, username, 'wrong' if scenario == 'wrong_password' else password,
+                         previous, new, otp, 'bad ticket!' if scenario == 'bad_ticket' else 'IT-REJECT')
+    with engine.connect() as c:
+        assert c.execute(text('SELECT mfa_secret FROM soc_users WHERE username=:u'), {'u': username}).scalar_one() == previous
+        assert c.execute(text("SELECT count(*) FROM soc_audit WHERE actor=:u AND event LIKE 'mfa_recovered:%'"), {'u': username}).scalar_one() == 0

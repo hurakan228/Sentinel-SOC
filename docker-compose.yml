@@ -8,6 +8,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      AUDIT_READER_PASSWORD: ${AUDIT_READER_PASSWORD:-}
     volumes:
       - sentinel_data:/var/lib/postgresql/data
     networks: [data]
@@ -46,14 +47,51 @@ services:
     depends_on:
       - backend
 
+  audit-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sentinel_archive
+      POSTGRES_USER: sentinel_archive_admin
+      POSTGRES_PASSWORD: ${AUDIT_ADMIN_PASSWORD:?Run scripts/setup-audit-archive.ps1 first}
+      AUDIT_WRITER_PASSWORD: ${AUDIT_WRITER_PASSWORD:?Run scripts/setup-audit-archive.ps1 first}
+    volumes:
+      - sentinel_audit_data:/var/lib/postgresql/data
+      - ./backend/audit-init:/docker-entrypoint-initdb.d:ro
+    networks: [audit]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sentinel_archive_admin", "-d", "sentinel_archive"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  audit-worker:
+    build: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.audit_archive", "run"]
+    environment:
+      AUDIT_SOURCE_URL: postgresql+psycopg://sentinel_audit_reader:${AUDIT_READER_PASSWORD:?Run scripts/setup-audit-archive.ps1 first}@database:5432/${POSTGRES_DB}
+      AUDIT_ARCHIVE_URL: postgresql+psycopg://sentinel_archive_writer:${AUDIT_WRITER_PASSWORD:?Run scripts/setup-audit-archive.ps1 first}@audit-db:5432/sentinel_archive
+    networks: [data, audit]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    depends_on:
+      database:
+        condition: service_healthy
+      audit-db:
+        condition: service_healthy
+
 networks:
   edge: {}
   application:
     internal: true
   data:
     internal: true
+  audit:
+    internal: true
 
 volumes:
   sentinel_data:
   sentinel_tls:
   sentinel_gateway_config:
+  sentinel_audit_data:
