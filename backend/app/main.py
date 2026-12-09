@@ -52,7 +52,7 @@ async def lifespan(app: FastAPI):
             await worker
         engine.dispose()
 
-app = FastAPI(title='Sentinel SOC API', description='Security Operations and Governance Platform', version='0.14.0', lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title='Sentinel SOC API', description='Security Operations and Governance Platform', version='0.15.0', lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(SecurityHeadersMiddleware)
 register_local_docs(app)
 app.include_router(router)
@@ -69,7 +69,7 @@ app.include_router(engineering_router)
 
 @app.get('/')
 def root():
-    return {'service':'Sentinel SOC','status':'online','version':'0.14.0'}
+    return {'service':'Sentinel SOC','status':'online','version':'0.15.0'}
 
 @app.get('/api/health')
 def health():

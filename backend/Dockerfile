@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY --from=swagger /swagger/package /app/swagger-dist
 COPY tests ./tests
+COPY integration_tests ./integration_tests
 RUN useradd --create-home sentinel
 USER sentinel
 EXPOSE 8000

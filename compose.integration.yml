@@ -1,0 +1,27 @@
+# Separate project and disposable database, no production volumes or host ports.
+services:
+  integration-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: sentinel_it
+      POSTGRES_USER: sentinel_it
+      POSTGRES_PASSWORD: ${SOC_IT_PASSWORD:?Use the integration test runner}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "sentinel_it", "-d", "sentinel_it"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    tmpfs:
+      - /var/lib/postgresql/data
+  integration:
+    build: ./backend
+    environment:
+      SENTINEL_INTEGRATION: '1'
+      DATABASE_URL: postgresql+psycopg://sentinel_it:${SOC_IT_PASSWORD}@integration-db:5432/sentinel_it
+      MFA_ENCRYPTION_KEY: ${SOC_IT_MFA_KEY:?Use the integration test runner}
+    depends_on:
+      integration-db:
+        condition: service_healthy
+    command: ["python", "-m", "pytest", "integration_tests", "-q", "-rA", "-p", "no:cacheprovider"]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
