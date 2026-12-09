@@ -10,6 +10,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - sentinel_data:/var/lib/postgresql/data
+    networks: [data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
@@ -19,14 +20,40 @@ services:
   backend:
     build: ./backend
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:8015:8000"
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@database:5432/${POSTGRES_DB}
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?Set MFA_ENCRYPTION_KEY in .env}
+    networks: [application, data]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
     depends_on:
       database:
         condition: service_healthy
 
+  gateway:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8443:8443"
+    networks: [edge, application]
+    volumes:
+      - sentinel_tls:/data
+      - sentinel_gateway_config:/config
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    depends_on:
+      - backend
+
+networks:
+  edge: {}
+  application:
+    internal: true
+  data:
+    internal: true
+
 volumes:
   sentinel_data:
+  sentinel_tls:
+  sentinel_gateway_config:

@@ -25,22 +25,22 @@
     {
       "name": "Sentinel loopback API entry",
       "category": "Network segments",
-      "detail": "127.0.0.1:8015 to container port 8000; logical edge boundary",
+      "detail": "HTTPS loopback gateway on localhost:8443; reverse proxy to backend:8000",
       "owner": "@BACKEND",
       "criticality": "High",
       "impact": "API access failure prevents analysts from using the system.",
-      "gap": "TLS and independent DMZ are not deployed.",
+      "gap": "Local CA trust and network configuration require verification; no production DMZ.",
       "review_date": "@REVIEW",
       "zone": "edge"
     },
     {
       "name": "Sentinel Docker network",
       "category": "Network segments",
-      "detail": "Compose private service network; PostgreSQL port 5432 not published",
+      "detail": "Separate Compose application and restricted data networks; PostgreSQL port 5432 not published",
       "owner": "@PLATFORM",
       "criticality": "High",
       "impact": "Loss of network connectivity interrupts API database requests.",
-      "gap": "Separate application and database networks not verified.",
+      "gap": "Network membership and isolation require verification after deployment.",
       "review_date": "@REVIEW",
       "zone": "internal"
     },

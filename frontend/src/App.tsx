@@ -125,7 +125,7 @@ function Workspace({ user, onLogout }: {user: User; onLogout: () => void}) {
             </button>)}
           </section>)}
         </nav>
-        <div className="side-footer"><span className="version">v0.13.0 · local</span><button className="icon-button" onClick={() => setCollapsed(v => !v)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button></div>
+        <div className="side-footer"><span className="version">v0.14.0 · local</span><button className="icon-button" onClick={() => setCollapsed(v => !v)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}</button></div>
       </aside>
       <div className="content">
         <header className="toolbar">
@@ -152,7 +152,7 @@ function Workspace({ user, onLogout }: {user: User; onLogout: () => void}) {
           </div>
           <div className="notice"><CircleHelp size={15}/><span>Local application telemetry only. Incident actions are manually recorded; independent log storage is planned.</span></div>
         </main>}
-        <footer><span>Sentinel SOC</span><span>Development build · 0.13.0</span></footer>
+        <footer><span>Sentinel SOC</span><span>Local HTTPS build · 0.14.0</span></footer>
       </div>
     </div>
   );
@@ -193,6 +193,6 @@ function App() {
     try {setUser(await login(username.trim(), password, otp));} catch(e) {setError(e instanceof ApiError ? e.message : "Cannot connect to the authentication API.");} finally {setPassword(""); setOtp(""); setBusy(false);}
   }
   if (user) return <Workspace user={user} onLogout={() => {setUser(null); setPassword(""); setError("");}}/>;
-  return <div className="login-shell"><section className="login-panel"><div className="login-brand"><Shield size={22}/><strong>Sentinel <span>SOC</span></strong></div><h1>Sign in</h1><p>Local security workspace</p>{initializing ? <p>Checking session…</p> : <form onSubmit={submit}><label htmlFor="username">Username</label><input id="username" autoComplete="username" required maxLength={64} value={username} onChange={e=>setUsername(e.target.value)}/><label htmlFor="password">Password</label><input id="password" type="password" autoComplete="current-password" required maxLength={256} value={password} onChange={e=>setPassword(e.target.value)}/><label htmlFor="otp">Authentication code (if enrolled)</label><input id="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={otp} onChange={e=>setOtp(e.target.value.replace(/[^0-9]/g, ""))}/>{error && <p className="login-error" role="alert">{error}</p>}<button type="submit" className="button login-submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button></form>}<div className="login-footer">Local development · v0.13.0</div></section></div>;
+  return <div className="login-shell"><section className="login-panel"><div className="login-brand"><Shield size={22}/><strong>Sentinel <span>SOC</span></strong></div><h1>Sign in</h1><p>Local security workspace</p>{initializing ? <p>Checking session…</p> : <form onSubmit={submit}><label htmlFor="username">Username</label><input id="username" autoComplete="username" required maxLength={64} value={username} onChange={e=>setUsername(e.target.value)}/><label htmlFor="password">Password</label><input id="password" type="password" autoComplete="current-password" required maxLength={256} value={password} onChange={e=>setPassword(e.target.value)}/><label htmlFor="otp">Authentication code (if enrolled)</label><input id="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={otp} onChange={e=>setOtp(e.target.value.replace(/[^0-9]/g, ""))}/>{error && <p className="login-error" role="alert">{error}</p>}<button type="submit" className="button login-submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button></form>}<div className="login-footer">Local HTTPS · v0.14.0</div></section></div>;
 }
 export default App;
