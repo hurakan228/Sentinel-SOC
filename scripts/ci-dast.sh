@@ -12,7 +12,15 @@ export SOC_DAST_MFA_KEY="$(python -c 'import secrets,base64;print(base64.urlsafe
 work="$(mktemp -d)"
 export SOC_DAST_CADDYFILE="$work/Caddyfile"
 compose=(docker compose -p "$project" -f compose.dast.yml)
-trap '"${compose[@]}" down -v --remove-orphans; rm -rf "$work"' EXIT
+cleanup() {
+  local rc=$?
+  trap - EXIT
+  "${compose[@]}" logs --no-color --tail 200 gateway > zap-reports/gateway.log 2>&1 || true
+  "${compose[@]}" down -v --remove-orphans || true
+  rm -rf "$work"
+  exit "$rc"
+}
+trap cleanup EXIT
 mkdir -p zap-reports
 chmod 777 zap-reports
 # Retain the real gateway security configuration, changing only its CI hostname.
@@ -21,10 +29,12 @@ from pathlib import Path
 import os
 source = Path("frontend/Caddyfile").read_text()
 old = "https://localhost:8443 {"
-if source.count(old) != 1:
+if source.count(old) != 1 or source.count("    admin off\n") != 1:
     raise SystemExit("Unexpected gateway site address; review CI configuration")
 Path(os.environ["SOC_DAST_CADDYFILE"]).write_text(
-    source.replace(old, "https://gateway:8443 {"), encoding="utf-8"
+    source.replace(old, "https://gateway.sentinel.test:8443 {").replace(
+        "    admin off\n", "    admin off\n    default_sni gateway.sentinel.test\n    debug\n", 1
+    ), encoding="utf-8"
 )
 PYTHON
 chmod 644 "$SOC_DAST_CADDYFILE"
@@ -32,7 +42,7 @@ image=ghcr.io/zaproxy/zaproxy:stable
 docker pull "$image"
 "${compose[@]}" up -d --build
 network="${project}_edge"
-target="https://gateway:8443"
+target="https://gateway.sentinel.test:8443"
 ready=0
 for i in {1..60}; do
   if "${compose[@]}" cp gateway:/data/caddy/pki/authorities/local/root.crt "$work/root.crt" >/dev/null 2>&1 && [[ -s "$work/root.crt" ]]; then
@@ -51,12 +61,12 @@ chmod 644 "$work/root.crt"
 if ! docker run --rm -i --network "$network" \
   -v "$work/root.crt:/tmp/sentinel-ci-root.crt:ro" \
   --entrypoint python3 "$image" - > zap-reports/preflight.log 2>&1 <<'PYTHON'
-import json, ssl, time, urllib.request
+import json, socket, ssl, time, urllib.request
 ctx = ssl.create_default_context(cafile="/tmp/sentinel-ci-root.crt")
 opener = urllib.request.build_opener(
     urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ctx)
 )
-base = "https://gateway:8443"
+base = "https://gateway.sentinel.test:8443"
 def get(path):
     with opener.open(base + path, timeout=5) as response:
         if response.status != 200:
@@ -70,7 +80,15 @@ for attempt in range(60):
             raise RuntimeError("Frontend HTML missing")
         if not json.loads(get("/openapi.json"))["paths"]:
             raise RuntimeError("OpenAPI paths missing")
-        print("PASS: scanner-network DNS, TLS, API health, frontend and OpenAPI")
+        # Verify fallback certificate selection for a client that omits SNI.
+        # Chain verification remains required; verify expected DNS SAN manually.
+        fallback = ssl.create_default_context(cafile="/tmp/sentinel-ci-root.crt")
+        fallback.check_hostname = False
+        with socket.create_connection(("gateway.sentinel.test", 8443), timeout=5) as tcp:
+            with fallback.wrap_socket(tcp, server_hostname=None) as tls:
+                if ("DNS", "gateway.sentinel.test") not in tls.getpeercert().get("subjectAltName", ()):
+                    raise RuntimeError("Unexpected certificate SAN without SNI")
+        print("PASS: TLS with and without SNI, API health, frontend and OpenAPI")
         break
     except Exception as exc:
         print(f"Preflight attempt {attempt + 1}: {exc}", flush=True)

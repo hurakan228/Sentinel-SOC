@@ -29,7 +29,10 @@ services:
     build: ./frontend
     volumes:
       - "${SOC_DAST_CADDYFILE:?Use ci-dast.sh}:/etc/caddy/Caddyfile:ro"
-    networks: [edge, application]
+    networks:
+      edge:
+        aliases: [gateway.sentinel.test]
+      application: {}
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     depends_on: [backend]
