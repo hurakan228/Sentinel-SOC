@@ -23,7 +23,7 @@ https://localhost:8443 {
             Cross-Origin-Embedder-Policy require-corp
             Cross-Origin-Resource-Policy same-origin
             Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-            Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+            Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
             Cache-Control no-store
         }
         root * /srv

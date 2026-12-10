@@ -86,3 +86,18 @@ footer { display: flex; justify-content: space-between; border-top: 1px solid va
 .login-submit:hover:not(:disabled) { background: #2ea043; }
 .login-error { color: #f85149; font-size: 12px; margin: 0; }
 .login-footer { border-top: 1px solid #30363d; padding-top: 14px; margin-top: 24px; font-size: 11px; color: #8b949e; }
+
+/* Shared classes replacing inline JSX styles for strict CSP. */
+.soc-mt-16 { margin-top: 16px; }
+.soc-mb-16 { margin-bottom: 16px; }
+.soc-mb-18 { margin-bottom: 18px; }
+.soc-pt-0 { padding-top: 0; }
+.soc-my-8 { margin: 8px 0; }
+.soc-task-fieldset { border: 1px solid #30363d; display: grid; gap: 10px; padding: 12px; }
+.soc-flex-gap-8 { display: flex; gap: 8px; }
+.soc-form-grid-12 { padding: 16px; display: grid; gap: 12px; }
+.soc-three-cols { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.soc-p-16 { padding: 16px; }
+.soc-step-icon { color: #3fb950; margin-right: 5px; }
+.soc-form-grid-10 { padding: 16px; display: grid; gap: 10px; }
+.soc-incident-field { width: 100%; padding: 8px; background: #0d1117; color: #c9d1d9; border: 1px solid #30363d; border-radius: 4px; }

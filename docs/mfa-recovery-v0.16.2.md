@@ -1,0 +1,11 @@
+# Local administrator MFA recovery
+
+Use only for an existing active enrolled administrator with a known password and verified identity. This is an offline break-glass procedure performed by an authorized operator with trusted Docker access; Docker operators are already privileged. Record approval and a non-secret case ID outside the application. No public reset endpoint or password-only admin login is introduced.
+
+1. Confirm the account owner and approved recovery case; stop if identity is uncertain.
+2. From the project directory run `docker compose exec backend python -m app.recover_mfa admin --case INC-002` (replace account and case with actual values). Do not record or share the terminal containing the new setup key.
+3. Enter the existing password and enroll the new authenticator entry. Enter its current code to prove possession. Old MFA remains active if the operation fails.
+4. On successful recovery, the secret is replaced in one transaction, the verification counter is consumed, all target-account sessions are revoked, and `mfa_recovered:<case>` is written to the operational audit table. Wait for a fresh code, sign in and verify the old session no longer works. Confirm archive replication with `scripts/verify-audit-archive.ps1`.
+5. Remove the old authenticator entry and close the approved recovery case. Retain only non-secret evidence.
+
+For normal testing use `scripts/test-integration.ps1`, which exercises a disposable administrator, not a real account. Do not rotate the only real admin solely for a demo. Eight added test cases cover rotation, revocation, old code rejection, audit, stale recovery, bad password/proof, unchanged secret, invalid account state and invalid case ID. Expected integration suite: 75 cases. Runtime Docker testing is required. The procedure does not recover forgotten passwords, lost encryption keys or compromised hosts. The audit record does not itself prove independent approval; the operator must verify it separately. Failed CLI attempts do not create a recovery event. Already in-flight requests may finish; stop normal use during recovery. Backups containing the old secret must be protected; restoring an old backup can roll back MFA state, so rotate after disaster recovery if needed.
