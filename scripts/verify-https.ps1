@@ -5,13 +5,15 @@ function Docker-Checked {
     if ($LASTEXITCODE -ne 0) { throw "Docker command failed ($LASTEXITCODE)" }
 }
 Docker-Checked compose ps
-foreach ($service in @('gateway','backend','database')) {
+foreach ($service in @('gateway','waf','origin','backend','database')) {
     $id = (Docker-Checked compose ps -q $service | Select-Object -First 1).Trim()
     if (-not $id) { throw "Service not running: $service" }
     $inspect = (Docker-Checked inspect $id | Out-String | ConvertFrom-Json)[0]
     $actual = @($inspect.NetworkSettings.Networks.PSObject.Properties.Name | Sort-Object)
     $expected = switch ($service) {
-        'gateway' { @('sentinel-soc_application','sentinel-soc_edge') }
+        'gateway' { @('sentinel-soc_edge','sentinel-soc_waf_ingress') }
+        'waf' { @('sentinel-soc_waf_ingress','sentinel-soc_waf_origin') }
+        'origin' { @('sentinel-soc_application','sentinel-soc_waf_origin') }
         'backend' { @('sentinel-soc_application','sentinel-soc_data') }
         'database' { @('sentinel-soc_data') }
     }
@@ -22,7 +24,7 @@ foreach ($service in @('gateway','backend','database')) {
     } elseif ($published.Count -ne 0) { throw "Unexpected published port on $service" }
     Write-Host "PASS $service networks: $($actual -join ', ')"
 }
-foreach ($network in @('sentinel-soc_application','sentinel-soc_data')) {
+foreach ($network in @('sentinel-soc_application','sentinel-soc_data','sentinel-soc_waf_ingress','sentinel-soc_waf_origin')) {
     $internal = Docker-Checked network inspect $network --format '{{.Internal}}'
     if ($internal -ne 'true') { throw "Not internal: $network" }
     Write-Host "PASS $network internal"

@@ -15,7 +15,7 @@ compose=(docker compose -p "$project" -f compose.dast.yml)
 cleanup() {
   local rc=$?
   trap - EXIT
-  "${compose[@]}" logs --no-color --tail 200 gateway > zap-reports/gateway.log 2>&1 || true
+  "${compose[@]}" logs --no-color --tail 200 gateway waf origin > zap-reports/gateway.log 2>&1 || true
   "${compose[@]}" down -v --remove-orphans || true
   rm -rf "$work"
   exit "$rc"
@@ -27,7 +27,7 @@ chmod 777 zap-reports
 python - <<'PYTHON'
 from pathlib import Path
 import os
-source = Path("frontend/Caddyfile").read_text()
+source = Path("frontend/EdgeCaddyfile").read_text()
 old = "https://localhost:8443 {"
 if source.count(old) != 1 or source.count("    admin off\n") != 1:
     raise SystemExit("Unexpected gateway site address; review CI configuration")
@@ -61,7 +61,7 @@ chmod 644 "$work/root.crt"
 if ! docker run --rm -i --network "$network" \
   -v "$work/root.crt:/tmp/sentinel-ci-root.crt:ro" \
   --entrypoint python3 "$image" - > zap-reports/preflight.log 2>&1 <<'PYTHON'
-import json, socket, ssl, time, urllib.request
+import json, socket, ssl, time, urllib.request, urllib.error, urllib.parse
 ctx = ssl.create_default_context(cafile="/tmp/sentinel-ci-root.crt")
 opener = urllib.request.build_opener(
     urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ctx)
@@ -80,6 +80,16 @@ for attempt in range(60):
             raise RuntimeError("Frontend HTML missing")
         if not json.loads(get("/openapi.json"))["paths"]:
             raise RuntimeError("OpenAPI paths missing")
+        # A known SQL injection test string must be rejected by the real WAF.
+        probe = "/api/health?" + urllib.parse.urlencode({"q": "1' OR '1'='1"})
+        try:
+            get(probe)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 403:
+                raise RuntimeError(f"Expected WAF 403, got {exc.code}") from exc
+        else:
+            raise RuntimeError("WAF did not block the test request")
+        print("PASS: WAF rejected SQL injection probe (403)")
         # Verify fallback certificate selection for a client that omits SNI.
         # Chain verification remains required; verify expected DNS SAN manually.
         fallback = ssl.create_default_context(cafile="/tmp/sentinel-ci-root.crt")

@@ -26,18 +26,48 @@ services:
       database:
         condition: service_healthy
   gateway:
-    build: ./frontend
+    image: caddy:2-alpine
     volumes:
       - "${SOC_DAST_CADDYFILE:?Use ci-dast.sh}:/etc/caddy/Caddyfile:ro"
     networks:
       edge:
         aliases: [gateway.sentinel.test]
-      application: {}
+      waf_ingress: {}
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    depends_on: [waf]
+
+  waf:
+    image: owasp/modsecurity-crs:4.31.0-nginx-202612100312
+    environment:
+      BACKEND: http://origin:8081
+      PORT: "8080"
+      MODSEC_RULE_ENGINE: "On"
+      BLOCKING_PARANOIA: "1"
+      ANOMALY_INBOUND: "5"
+      ALLOWED_METHODS: "GET HEAD POST OPTIONS PUT"
+      NGINX_X_FORWARDED_PROTO: https
+      NGINX_X_FORWARDED_PORT: "8443"
+      MODSEC_AUDIT_ENGINE: RelevantOnly
+      MODSEC_AUDIT_LOG_FORMAT: JSON
+      MODSEC_AUDIT_LOG_PARTS: AHZ
+    networks: [waf_ingress, waf_origin]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    depends_on: [origin]
+
+  origin:
+    build: ./frontend
+    networks: [waf_origin, application]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     depends_on: [backend]
 networks:
   edge: {}
+  waf_ingress:
+    internal: true
+  waf_origin:
+    internal: true
   application:
     internal: true
   data:
