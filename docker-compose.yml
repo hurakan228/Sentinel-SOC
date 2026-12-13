@@ -123,6 +123,24 @@ services:
       timeout: 3s
       retries: 15
 
+  notification-worker:
+    profiles: [notifications]
+    build: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.telegram_worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@database:5432/${POSTGRES_DB}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    networks: [data, notification_egress]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    depends_on:
+      database:
+        condition: service_healthy
+      backend:
+        condition: service_started
+
   audit-worker:
     build: ./backend
     restart: unless-stopped
@@ -141,6 +159,7 @@ services:
 
 networks:
   edge: {}
+  notification_egress: {}
   waf_ingress:
     internal: true
   waf_origin:
