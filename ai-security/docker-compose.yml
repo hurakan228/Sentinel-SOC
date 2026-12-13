@@ -1,0 +1,79 @@
+﻿services:
+  litellm:
+    image: docker.litellm.ai/berriai/litellm:latest
+    ports:
+      - "127.0.0.1:4001:4000"
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?required}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?required}
+      DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD:?required}@db:5432/litellm
+      STORE_MODEL_IN_DB: "True"
+      LITELLM_DROP_PARAMS: "true"
+      UI_USERNAME: "admin"
+      UI_PASSWORD: ${AI_UI_PASSWORD:?required}
+    networks:
+      - agent_private
+      - ai_data
+      - gateway_egress
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_DB: litellm
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - ai_postgres_data:/var/lib/postgresql/data
+    networks:
+      - ai_data
+
+  agent:
+    image: paulgauthier/aider
+    profiles: ["agent"]
+    user: "1000:1000"
+    working_dir: /app
+    read_only: true
+    stdin_open: true
+    tty: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 100
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+    volumes:
+      - ./workspace:/app
+    environment:
+      HOME: /tmp
+      OPENAI_API_BASE: http://litellm:4000/v1
+      OPENAI_API_KEY: ${AIDER_VIRTUAL_KEY:-}
+    command:
+      - --model
+      - openai/gemini/gemini-3.5-flash-lite
+      - --chat-mode
+      - ask
+      - --no-git
+      - --no-show-model-warnings
+    networks:
+      - agent_private
+
+networks:
+  agent_private:
+    internal: true
+  ai_data:
+    internal: true
+  gateway_egress:
+
+volumes:
+  ai_postgres_data:
