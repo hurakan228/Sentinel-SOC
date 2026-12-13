@@ -1,0 +1,13 @@
+groups:
+  - name: sentinel-runtime
+    rules:
+      - alert: SentinelHealthProbeFailed
+        expr: probe_success == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations: {summary: 'Sentinel health probe failed'}
+      - alert: SentinelMetricsUnavailable
+        expr: up{job="sentinel-metrics"} == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations: {summary: 'SOC metrics cannot be scraped'}

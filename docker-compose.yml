@@ -1,4 +1,4 @@
-name: sentinel-soc
+﻿name: sentinel-soc
 
 services:
   database:
@@ -157,8 +157,73 @@ services:
       audit-db:
         condition: service_healthy
 
+  metrics-exporter:
+    profiles: [monitoring]
+    build: ./backend
+    restart: unless-stopped
+    command: ["uvicorn", "app.metrics_exporter:app", "--host", "0.0.0.0", "--port", "9108", "--no-access-log"]
+    environment:
+      METRICS_DATABASE_URL: postgresql+psycopg://sentinel_monitor:${MONITORING_DB_PASSWORD:-}@database:5432/${POSTGRES_DB}
+    networks: [data, monitoring]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    depends_on:
+      database:
+        condition: service_healthy
+
+  blackbox:
+    profiles: [monitoring]
+    image: prom/blackbox-exporter:v0.27.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/blackbox_exporter/config.yml"]
+    volumes:
+      - ./monitoring/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    networks: [monitoring, application, waf_ingress]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.13.7
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/rules.yml:/etc/prometheus/rules.yml:ro
+      - sentinel_prometheus:/prometheus
+    networks: [monitoring]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:13.1.12-slim
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:-}
+      MONITORING_DB_NAME: ${POSTGRES_DB}
+    volumes:
+      - sentinel_grafana:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/sentinel-dashboards:ro
+    networks: [monitoring, data, grafana_ui]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    depends_on: [prometheus]
+
 networks:
   edge: {}
+  grafana_ui: {}
+  monitoring:
+    internal: true
   notification_egress: {}
   waf_ingress:
     internal: true
@@ -177,3 +242,6 @@ volumes:
   sentinel_gateway_config:
   sentinel_audit_data:
   sentinel_waf_audit:
+  sentinel_prometheus:
+  sentinel_grafana:
+
