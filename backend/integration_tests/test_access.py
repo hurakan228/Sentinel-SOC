@@ -294,3 +294,18 @@ def test_mfa_recovery_rejects_invalid_cases(scenario):
     with engine.connect() as c:
         assert c.execute(text('SELECT mfa_secret FROM soc_users WHERE username=:u'), {'u': username}).scalar_one() == previous
         assert c.execute(text("SELECT count(*) FROM soc_audit WHERE actor=:u AND event LIKE 'mfa_recovered:%'"), {'u': username}).scalar_one() == 0
+
+
+def test_automatic_high_incident(users):
+    from app.monitoring import evaluate
+    actor = 'waf:192.0.2.123'
+    with engine.begin() as c:
+        c.execute(text("""INSERT INTO soc_audit(id,actor,event,source_ip,result,request_id)
+          VALUES(:id,:actor,'waf_blocked:sqli','192.0.2.123','denied',:rid)"""),
+          dict(id=uuid4(),actor=actor,rid=uuid4()))
+    evaluate(engine)
+    evaluate(engine)
+    with engine.connect() as c:
+        rows = c.execute(text("""SELECT i.id,i.created_by FROM soc_incidents i JOIN soc_alerts a ON a.id=i.alert_id
+          WHERE a.actor=:actor AND a.rule_id='W-001'"""),dict(actor=actor)).all()
+        assert len(rows) == 1 and rows[0].created_by == 'system'

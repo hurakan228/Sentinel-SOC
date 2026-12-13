@@ -24,12 +24,18 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@database:5432/${POSTGRES_DB}
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?Set MFA_ENCRYPTION_KEY in .env}
+      WAF_AUDIT_PATH: /waf-audit/audit.jsonl
+    volumes:
+      - sentinel_waf_audit:/waf-audit:ro
+    group_add: ["1000"]
     networks: [application, data]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     depends_on:
       database:
         condition: service_healthy
+      waf-log-init:
+        condition: service_completed_successfully
 
   gateway:
     image: caddy:2-alpine
@@ -45,6 +51,24 @@ services:
     cap_drop: [ALL]
     depends_on: [waf]
 
+  waf-log-init:
+    image: owasp/modsecurity-crs:4.31.0-nginx-202612100312
+    user: "0:0"
+    network_mode: none
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        touch /waf-audit/audit.jsonl
+        chown nginx /waf-audit /waf-audit/audit.jsonl
+        chmod 0750 /waf-audit
+        chmod 0640 /waf-audit/audit.jsonl
+        chgrp 1000 /waf-audit /waf-audit/audit.jsonl
+    volumes:
+      - sentinel_waf_audit:/waf-audit
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+
   waf:
     image: owasp/modsecurity-crs:4.31.0-nginx-202612100312
     restart: unless-stopped
@@ -59,11 +83,19 @@ services:
       NGINX_X_FORWARDED_PORT: "8443"
       MODSEC_AUDIT_ENGINE: RelevantOnly
       MODSEC_AUDIT_LOG_FORMAT: JSON
+      MODSEC_AUDIT_LOG_TYPE: Serial
+      MODSEC_AUDIT_LOG: /waf-audit/audit.jsonl
       MODSEC_AUDIT_LOG_PARTS: AHZ
+    volumes:
+      - sentinel_waf_audit:/waf-audit
     networks: [waf_ingress, waf_origin]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
-    depends_on: [origin]
+    depends_on:
+      origin:
+        condition: service_started
+      waf-log-init:
+        condition: service_completed_successfully
 
   origin:
     build: ./frontend
@@ -125,3 +157,4 @@ volumes:
   sentinel_tls:
   sentinel_gateway_config:
   sentinel_audit_data:
+  sentinel_waf_audit:
